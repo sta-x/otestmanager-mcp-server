@@ -424,17 +424,21 @@ const SCRIPT_GUIDES = {
     '```\n\n' +
     '### OWASP ZAP (보안 baseline 스캔)\n' +
     'OWASP ZAP을 설치한 OTM Companion이 실행합니다: 스크립트가 OTM_ZAP_PORT나 ZAP API 경로(/JSON/...)를 쓰면 컴패니언이 ' +
-    'ZAP 데몬을 먼저 띄웁니다(127.0.0.1, 기본 포트 8090, API 키 없음) — ' +
-    '별도 클라이언트 라이브러리 없이 순수 fetch로 REST API를 호출합니다. baseline 스캔(spider ' +
+    'ZAP 데몬을 먼저 띄웁니다(127.0.0.1, 기본 포트 8090) — ' +
+    '별도 클라이언트 라이브러리 없이 순수 fetch로 REST API를 호출합니다. **ZAP API를 부를 때마다 헤더 ' +
+    '`X-ZAP-API-Key: process.env.OTM_ZAP_API_KEY`를 보내세요** — 컴패니언이 ZAP을 띄울 때마다 무작위 API 키를 정해 ' +
+    '이 환경변수로 넘기며, 키 없는 API 호출은 ZAP이 거부합니다(키를 URL의 apikey= 파라미터로 붙이지 마세요 — 로그에 남습니다). ' +
+    'ZAP을 브라우저 프록시로만 쓸 때(API를 부르지 않을 때)는 키가 필요 없습니다. baseline 스캔(spider ' +
     '+ passive scan)만 다루며, 대상 서버에 부하를 주는 active scan은 포함하지 않습니다. **반드시 테스트 ' +
     '권한이 있는 대상만 스캔하세요** — 대상 URL은 케이스의 사전조건/입력값 등에 명시하고, 임의로 다른 ' +
     '서버를 스캔하지 마세요.\n' +
     '```ts\n' +
     "// Engine: OWASP ZAP\n" +
     "const ZAP_BASE = `http://localhost:${process.env.OTM_ZAP_PORT || 8090}`;\n" +
+    "const ZAP_HEADERS = { 'X-ZAP-API-Key': process.env.OTM_ZAP_API_KEY ?? '' }; // 컴패니언이 정한 ZAP API 키\n" +
     "const TARGET = 'https://example.com'; // 반드시 허가된 대상만\n\n" +
     'async function zap(path: string) {\n' +
-    '  const res = await fetch(`${ZAP_BASE}${path}`);\n' +
+    '  const res = await fetch(`${ZAP_BASE}${path}`, { headers: ZAP_HEADERS });\n' +
     '  if (!res.ok) throw new Error(`ZAP API 오류: ${path} -> ${res.status}`);\n' +
     '  return res.json();\n' +
     '}\n\n' +
@@ -553,6 +557,12 @@ const SCRIPT_GUIDES = {
     '- 작업 폴더에 쓴 파일은 자동으로 아티팩트가 됩니다: 실패 시 `driver.save_screenshot("failure.png")`.\n' +
     '- `from appium import webdriver`를 쓰면 Appium이 설치된 컴패니언에서만 실행되고, 컴패니언이 Appium 서버를 먼저 띄워 ' +
     '`OTM_APPIUM_HOST`/`OTM_APPIUM_PORT`로 알려줍니다.\n' +
+    '- ZAP API(`/JSON/...`)를 부르면 OWASP ZAP이 설치된 컴패니언에서만 실행되고, 컴패니언이 ZAP을 먼저 띄워 `OTM_ZAP_PORT`와 ' +
+    'API 키 `OTM_ZAP_API_KEY`를 넘겨줍니다. **호출마다 키를 헤더로 보내세요**: ' +
+    '`requests.get(f"http://localhost:{os.environ.get(\'OTM_ZAP_PORT\', \'8090\')}/JSON/core/view/alerts/", params={"baseurl": TARGET}, ' +
+    'headers={"X-ZAP-API-Key": os.environ["OTM_ZAP_API_KEY"]}, timeout=30)`. zapv2 클라이언트를 쓸 수 있는 환경이라면 ' +
+    '`ZAPv2(apikey=os.environ["OTM_ZAP_API_KEY"], proxies=...)`로 만듭니다. 키 없는 호출은 ZAP이 거부합니다. ' +
+    'ZAP을 브라우저 프록시로만 쓰면(API를 부르지 않으면) 키는 필요 없습니다.\n' +
     '- 첫 줄에 `# Engine: Selenium (Python)` 또는 `# Engine: Appium (Python)` 주석을 남기세요.\n\n' +
     '```python\n' +
     '# Engine: Selenium (Python)\n' +
