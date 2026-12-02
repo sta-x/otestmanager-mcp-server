@@ -388,35 +388,65 @@ const SCRIPT_GUIDES = {
     '### Appium (모바일 앱, webdriverio)\n' +
     'Appium을 설치한 OTM Companion이 실행합니다: `import ... from \'webdriverio\'`가 있는 스크립트면 컴패니언이 Appium ' +
     '서버(UiAutomator2 드라이버 포함)를 먼저 띄우고, 주소는 OTM_APPIUM_HOST/OTM_APPIUM_PORT 환경변수로 줍니다. ' +
-    'Android 기기나 에뮬레이터는 그 PC에 연결되어(adb devices에 보여야) 있어야 하고, capabilities는 그 기기/앱에 맞게 채워야 합니다. ' +
-    '**capabilities에 `\'wdio:enforceWebDriverClassic\': true`를 반드시 넣으세요** — webdriverio 9는 기본으로 WebDriver BiDi를 쓰는데 ' +
-    'Appium UiAutomator2는 이를 지원하지 않아 driver.url() 등이 "Method has not yet been implemented"로 실패합니다. ' +
-    '앱 대신 기기의 Chrome을 테스트하려면 appPackage/appActivity 대신 `browserName: \'Chrome\'`을 쓰고 driver.url()로 이동합니다' +
-    '(기기 Chrome에 맞는 chromedriver는 OTM Companion 0.6.4 이상이 자동으로 받습니다).\n' +
+    'Android 기기나 에뮬레이터는 그 PC에 adb로 연결되어(adb devices에 보여야) 있어야 합니다. ' +
+    '**기기는 테스트 변수로 고릅니다**: `\'appium:udid\': process.env.OTM_VAR_APPIUM_UDID_<역할>!`(예: APPIUM_UDID_MEMBER, ' +
+    'APPIUM_UDID_GUEST — 키 이름은 그 기기의 역할). 값(adb devices에 보이는 UDID)은 각 PC의 OTM Companion → 테스트 변수에 넣습니다. ' +
+    'deviceName을 하드코딩하지 마세요. **앱은 패키지명 변수로 엽니다**: `const PKG = process.env.OTM_VAR_APP_PACKAGE!` 후 ' +
+    '`driver.execute(\'mobile: activateApp\', { appId: PKG })` — appPackage/appActivity를 추측하지 마세요(깨끗한 시작이 필요하면 ' +
+    '먼저 `mobile: terminateApp`). 꼭 넣을 capabilities:\n' +
+    '- `\'wdio:enforceWebDriverClassic\': true` — webdriverio 9의 기본 WebDriver BiDi를 UiAutomator2가 지원하지 않아 ' +
+    '"Method has not yet been implemented"로 실패합니다.\n' +
+    '- `\'appium:noReset\': true` — 없으면 세션 시작 때 앱 데이터가 지워져 기기의 로그인 상태가 풀립니다.\n' +
+    '- `\'appium:waitForIdleTimeout\': 0` — 움직이는 배너·라이브 영상이 있는 화면에서 UiAutomator2가 호출마다 idle을 기다려 ' +
+    '한 번에 30~70초씩 걸립니다. 0으로 두는 대신 스크립트가 직접 준비 신호(요소 표시 등)를 기다려야 합니다.\n' +
+    '- `\'appium:uiautomator2ServerInstallTimeout\': 120000`, `\'appium:adbExecTimeout\': 120000` — 느린 에뮬레이터용.\n\n' +
+    '실무 요령:\n' +
+    '- **시간 제한은 300초**이고 세션 생성(10~15초)·앱 시작도 여기에 포함됩니다.\n' +
+    '- 요소는 resource-id(`driver.$(\'id=com.example:id/search\')`)나 UiSelector(`driver.$(\'android=new UiSelector().text("검색")\')`)로 ' +
+    '찾으세요. `//*[...]` 같은 xpath 전체 탐색은 큰 화면에서 매우 느립니다.\n' +
+    '- 시작 광고·팝업은 먼저 닫으세요(닫기 버튼이 있으면 누르고, 없으면 넘어감).\n' +
+    '- WebView 입력란에 글자 넣기: 입력란을 누르고 `driver.execute(\'mobile: type\', { text })` → `getText()`가 그 글자인지 확인 → ' +
+    '`driver.pressKeyCode(66)`(Enter). "검색어를 입력해주세요" 같은 알림이 뜨면 다시 시도하세요.\n' +
+    '- WebView에서는 화면 밖으로 스크롤된 요소도 `isDisplayed()`가 true일 수 있습니다 — `getLocation()`/크기를 화면 크기와 비교하세요.\n' +
+    '- 스와이프 후에는 약 1초 쉬고(`driver.pause(1000)`) 누르세요.\n' +
+    '- 앱 대신 기기의 Chrome을 테스트하려면 activateApp 대신 `browserName: \'Chrome\'`을 쓰고 driver.url()로 이동합니다' +
+    '(맞는 chromedriver는 OTM Companion 0.6.4 이상이 자동으로 받습니다).\n' +
     '```ts\n' +
     "// Engine: Appium\n" +
     "import { remote } from 'webdriverio';\n\n" +
+    'const PKG = process.env.OTM_VAR_APP_PACKAGE!;\n' +
+    "const KEYWORD = '운동화';\n" +
     'const driver = await remote({\n' +
     "  hostname: process.env.OTM_APPIUM_HOST || 'localhost',\n" +
     '  port: Number(process.env.OTM_APPIUM_PORT || 4723),\n' +
     '  capabilities: {\n' +
     "    platformName: 'Android',\n" +
     "    'appium:automationName': 'UiAutomator2',\n" +
-    "    'appium:deviceName': 'emulator-5554',\n" +
-    "    'appium:appPackage': 'com.example.app',\n" +
-    "    'appium:appActivity': '.MainActivity',\n" +
+    "    'appium:udid': process.env.OTM_VAR_APPIUM_UDID_MEMBER!, // 컴패니언 → 테스트 변수 (adb devices 값)\n" +
+    "    'appium:noReset': true, // 앱 데이터(로그인 상태)를 지우지 않음\n" +
+    "    'appium:waitForIdleTimeout': 0, // 움직이는 화면에서 호출마다 idle 대기하지 않음\n" +
+    "    'appium:uiautomator2ServerInstallTimeout': 120000,\n" +
+    "    'appium:adbExecTimeout': 120000,\n" +
     "    'wdio:enforceWebDriverClassic': true, // UiAutomator2는 WebDriver BiDi를 지원하지 않음\n" +
     '  },\n' +
     '});\n\n' +
     'try {\n' +
-    "  const loginButton = await driver.$('~로그인');\n" +
-    '  await loginButton.click();\n' +
-    "  const dashboard = await driver.$('~대시보드');\n" +
-    '  await dashboard.waitForDisplayed({ timeout: 5000 });\n' +
-    "  console.log('PASS: 로그인 후 대시보드가 정상적으로 표시됩니다.');\n" +
+    "  await driver.execute('mobile: terminateApp', { appId: PKG });\n" +
+    "  await driver.execute('mobile: activateApp', { appId: PKG });\n" +
+    "  const close = await driver.$('id=' + PKG + ':id/btn_close'); // 시작 팝업이 있으면 닫기\n" +
+    '  if (await close.isExisting()) await close.click();\n' +
+    "  const search = await driver.$('android=new UiSelector().resourceIdMatches(\".*search.*\")');\n" +
+    '  await search.waitForDisplayed({ timeout: 30_000 });\n' +
+    '  await search.click();\n' +
+    "  await driver.execute('mobile: type', { text: KEYWORD });\n" +
+    "  if ((await search.getText()) !== KEYWORD) throw new Error(`입력란 기대=${KEYWORD} 실제=${await search.getText()}`);\n" +
+    '  await driver.pressKeyCode(66); // Enter\n' +
+    "  const result = await driver.$(`android=new UiSelector().textContains(\"${KEYWORD}\")`);\n" +
+    '  await result.waitForDisplayed({ timeout: 30_000 }).catch(() => { throw new Error(`기대: \'${KEYWORD}\' 검색 결과 / 실제: 30초 안에 안 보임`); });\n' +
+    "  console.log('PASS: 검색 결과가 표시됩니다.');\n" +
     '} catch (err) {\n' +
     "  await driver.saveScreenshot('failure.png');\n" +
-    "  console.error('FAIL:', err.message);\n" +
+    "  console.error('FAIL:', err.message); // 기대값과 실제로 본 것을 함께 출력\n" +
     '  process.exitCode = 1;\n' +
     '} finally {\n' +
     '  await driver.deleteSession();\n' +
@@ -556,7 +586,8 @@ const SCRIPT_GUIDES = {
     '- `os.environ.get("OTM_HEADLESS") == "true"`이면 `--headless=new`로 띄우세요(실행 탭의 브라우저 표시 옵션).\n' +
     '- 작업 폴더에 쓴 파일은 자동으로 아티팩트가 됩니다: 실패 시 `driver.save_screenshot("failure.png")`.\n' +
     '- `from appium import webdriver`를 쓰면 Appium이 설치된 컴패니언에서만 실행되고, 컴패니언이 Appium 서버를 먼저 띄워 ' +
-    '`OTM_APPIUM_HOST`/`OTM_APPIUM_PORT`로 알려줍니다.\n' +
+    '`OTM_APPIUM_HOST`/`OTM_APPIUM_PORT`로 알려줍니다. capabilities(udid는 `OTM_VAR_APPIUM_UDID_<역할>`, noReset, ' +
+    'waitForIdleTimeout 0, 앱은 `OTM_VAR_APP_PACKAGE`로 activateApp)와 요령·300초 제한은 NODE_TS의 Appium 절과 같습니다.\n' +
     '- ZAP API(`/JSON/...`)를 부르면 OWASP ZAP이 설치된 컴패니언에서만 실행되고, 컴패니언이 ZAP을 먼저 띄워 `OTM_ZAP_PORT`와 ' +
     'API 키 `OTM_ZAP_API_KEY`를 넘겨줍니다. **호출마다 키를 헤더로 보내세요**: ' +
     '`requests.get(f"http://localhost:{os.environ.get(\'OTM_ZAP_PORT\', \'8090\')}/JSON/core/view/alerts/", params={"baseurl": TARGET}, ' +
