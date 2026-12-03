@@ -397,16 +397,27 @@ const SCRIPT_GUIDES = {
     '- `\'wdio:enforceWebDriverClassic\': true` — webdriverio 9의 기본 WebDriver BiDi를 UiAutomator2가 지원하지 않아 ' +
     '"Method has not yet been implemented"로 실패합니다.\n' +
     '- `\'appium:noReset\': true` — 없으면 세션 시작 때 앱 데이터가 지워져 기기의 로그인 상태가 풀립니다.\n' +
-    '- `\'appium:waitForIdleTimeout\': 0` — 움직이는 배너·라이브 영상이 있는 화면에서 UiAutomator2가 호출마다 idle을 기다려 ' +
-    '한 번에 30~70초씩 걸립니다. 0으로 두는 대신 스크립트가 직접 준비 신호(요소 표시 등)를 기다려야 합니다.\n' +
+    '- `\'appium:settings[waitForIdleTimeout]\': 0`, `\'appium:settings[waitForSelectorTimeout]\': 0`, ' +
+    '`\'appium:settings[actionAcknowledgmentTimeout]\': 0` — 애니메이션·배너·라이브 영상이 계속 도는 앱에서는 UiAutomator2의 ' +
+    '기본 idle 대기 때문에 찾기마다 수십 초씩 멈춥니다. 세션을 만든 직후 `await driver.updateSettings({ waitForIdleTimeout: 0 })`도 ' +
+    '한 번 호출하세요. **`settings[...]` 없이 쓴 `\'appium:waitForIdleTimeout\'`은 적용되지 않습니다.** 0으로 두는 대신 ' +
+    '스크립트가 직접 준비 신호(요소 표시 등)를 기다려야 합니다.\n' +
     '- `\'appium:uiautomator2ServerInstallTimeout\': 120000`, `\'appium:adbExecTimeout\': 120000` — 느린 에뮬레이터용.\n\n' +
-    '실무 요령:\n' +
+    '실무 요령(실기기에서 확인한 규칙):\n' +
     '- **시간 제한은 300초**이고 세션 생성(10~15초)·앱 시작도 여기에 포함됩니다.\n' +
-    '- 요소는 resource-id(`driver.$(\'id=com.example:id/search\')`)나 UiSelector(`driver.$(\'android=new UiSelector().text("검색")\')`)로 ' +
-    '찾으세요. `//*[...]` 같은 xpath 전체 탐색은 큰 화면에서 매우 느립니다.\n' +
-    '- 시작 광고·팝업은 먼저 닫으세요(닫기 버튼이 있으면 누르고, 없으면 넘어감).\n' +
-    '- WebView 입력란에 글자 넣기: 입력란을 누르고 `driver.execute(\'mobile: type\', { text })` → `getText()`가 그 글자인지 확인 → ' +
-    '`driver.pressKeyCode(66)`(Enter). "검색어를 입력해주세요" 같은 알림이 뜨면 다시 시도하세요.\n' +
+    '- **셀렉터**: 앱 고유 resource-id는 `id=<패키지>:id/<이름>`(`driver.$(\'id=\' + PKG + \':id/search\')`)으로, 글자는 ' +
+    'UiSelector(`driver.$(\'android=new UiSelector().textContains("검색")\')`)로 찾으세요. 웹뷰·하이브리드 화면의 글자는 기기마다 ' +
+    'TextView가 아니라 View로 나오므로 `text()`/`textContains()`에 className을 붙이지 말고, 위치(y 좌표)도 기기마다 다르니' +
+    '(예: 에뮬레이터 y≈160, 실기기 y≈1330) 위치로 거르지 마세요. `//*[...]` 같은 xpath 전체 탐색은 큰 화면에서 매우 느립니다.\n' +
+    '- **글자 입력**: 입력란을 탭 → 기존 값은 화면의 지우기 버튼으로 지움 → `addValue(text)`로 입력 → `getText()`로 확인. ' +
+    '`mobile: type`은 한글이 깨지고(예: `&x4TTKbTcubQ-`), `setValue`는 먼저 값을 지우면서 일부 앱의 입력란을 망가뜨리므로 쓰지 마세요. ' +
+    '입력 후 Enter(`driver.pressKeyCode(66)`)로 제출되지 않으면 화면의 제출(검색) 버튼을 누르는 대안을 두세요.\n' +
+    '- **목록 카드 이름 비교**: 카드의 content-desc에는 상품명 앞뒤로 표식(숏츠·LIVE 등)과 가격 문구(\'할인전 가격\' 등)가 붙습니다. ' +
+    '그 앞뒤 문구를 떼어 내고 구별되는 낱말 두 개 이상으로 맞추며, 비교한 두 문자열을 로그에 남기세요.\n' +
+    '- **팝업**: 화면을 연 직후 뜨는 광고·쿠폰·프로모션 시트는 판정 전에 닫으세요 — 닫기 버튼만 누르고, \'혜택 받기\' 같은 ' +
+    '동작 버튼은 누르지 않습니다(없으면 넘어감).\n' +
+    '- **긴 대기 두 곳**: 앱 재시작 후 첫 화면과 웹뷰 입력란은 실기기에서 수십 초 걸립니다(입력란 25초 초과 확인). 그 두 대기만 ' +
+    '넉넉히(예: 홈 90초, 입력란 75초) 잡고, 나머지는 짧게 두세요.\n' +
     '- WebView에서는 화면 밖으로 스크롤된 요소도 `isDisplayed()`가 true일 수 있습니다 — `getLocation()`/크기를 화면 크기와 비교하세요.\n' +
     '- 스와이프 후에는 약 1초 쉬고(`driver.pause(1000)`) 누르세요.\n' +
     '- 앱 대신 기기의 Chrome을 테스트하려면 activateApp 대신 `browserName: \'Chrome\'`을 쓰고 driver.url()로 이동합니다' +
@@ -424,24 +435,36 @@ const SCRIPT_GUIDES = {
     "    'appium:automationName': 'UiAutomator2',\n" +
     "    'appium:udid': process.env.OTM_VAR_APPIUM_UDID_MEMBER!, // 컴패니언 → 테스트 변수 (adb devices 값)\n" +
     "    'appium:noReset': true, // 앱 데이터(로그인 상태)를 지우지 않음\n" +
-    "    'appium:waitForIdleTimeout': 0, // 움직이는 화면에서 호출마다 idle 대기하지 않음\n" +
+    "    'appium:settings[waitForIdleTimeout]': 0, // 움직이는 화면에서 찾기마다 idle 대기하지 않음\n" +
+    "    'appium:settings[waitForSelectorTimeout]': 0,\n" +
+    "    'appium:settings[actionAcknowledgmentTimeout]': 0,\n" +
     "    'appium:uiautomator2ServerInstallTimeout': 120000,\n" +
     "    'appium:adbExecTimeout': 120000,\n" +
     "    'wdio:enforceWebDriverClassic': true, // UiAutomator2는 WebDriver BiDi를 지원하지 않음\n" +
     '  },\n' +
     '});\n\n' +
     'try {\n' +
+    '  await driver.updateSettings({ waitForIdleTimeout: 0 }); // capability와 함께 한 번 더\n' +
     "  await driver.execute('mobile: terminateApp', { appId: PKG });\n" +
     "  await driver.execute('mobile: activateApp', { appId: PKG });\n" +
-    "  const close = await driver.$('id=' + PKG + ':id/btn_close'); // 시작 팝업이 있으면 닫기\n" +
+    "  const home = await driver.$('id=' + PKG + ':id/search_bar');\n" +
+    '  await home.waitForDisplayed({ timeout: 90_000 }); // 재시작 후 첫 화면: 실기기에서 수십 초\n' +
+    "  const close = await driver.$('id=' + PKG + ':id/btn_close'); // 광고·쿠폰 시트는 닫기만 누름\n" +
     '  if (await close.isExisting()) await close.click();\n' +
-    "  const search = await driver.$('android=new UiSelector().resourceIdMatches(\".*search.*\")');\n" +
-    '  await search.waitForDisplayed({ timeout: 30_000 });\n' +
+    '  await home.click();\n' +
+    "  const search = await driver.$('android=new UiSelector().className(\"android.widget.EditText\")');\n" +
+    '  await search.waitForDisplayed({ timeout: 75_000 }); // 웹뷰 입력란: 실기기에서 25초 넘게 걸리기도 함\n' +
     '  await search.click();\n' +
-    "  await driver.execute('mobile: type', { text: KEYWORD });\n" +
+    "  const clear = await driver.$('android=new UiSelector().descriptionContains(\"지우기\")'); // 기존 값은 화면의 지우기 버튼으로\n" +
+    '  if (await clear.isExisting()) await clear.click();\n' +
+    '  await search.addValue(KEYWORD); // mobile: type은 한글이 깨지고 setValue는 입력란을 망가뜨릴 수 있음\n' +
     "  if ((await search.getText()) !== KEYWORD) throw new Error(`입력란 기대=${KEYWORD} 실제=${await search.getText()}`);\n" +
     '  await driver.pressKeyCode(66); // Enter\n' +
-    "  const result = await driver.$(`android=new UiSelector().textContains(\"${KEYWORD}\")`);\n" +
+    "  const result = await driver.$(`android=new UiSelector().textContains(\"${KEYWORD}\")`); // className·y 좌표로 거르지 않음\n" +
+    "  if (!(await result.waitForDisplayed({ timeout: 10_000 }).catch(() => false))) {\n" +
+    "    const submit = await driver.$('android=new UiSelector().descriptionContains(\"검색\").clickable(true)'); // Enter가 안 먹으면 검색 버튼\n" +
+    '    if (await submit.isExisting()) await submit.click();\n' +
+    '  }\n' +
     '  await result.waitForDisplayed({ timeout: 30_000 }).catch(() => { throw new Error(`기대: \'${KEYWORD}\' 검색 결과 / 실제: 30초 안에 안 보임`); });\n' +
     "  console.log('PASS: 검색 결과가 표시됩니다.');\n" +
     '} catch (err) {\n' +
@@ -587,7 +610,7 @@ const SCRIPT_GUIDES = {
     '- 작업 폴더에 쓴 파일은 자동으로 아티팩트가 됩니다: 실패 시 `driver.save_screenshot("failure.png")`.\n' +
     '- `from appium import webdriver`를 쓰면 Appium이 설치된 컴패니언에서만 실행되고, 컴패니언이 Appium 서버를 먼저 띄워 ' +
     '`OTM_APPIUM_HOST`/`OTM_APPIUM_PORT`로 알려줍니다. capabilities(udid는 `OTM_VAR_APPIUM_UDID_<역할>`, noReset, ' +
-    'waitForIdleTimeout 0, 앱은 `OTM_VAR_APP_PACKAGE`로 activateApp)와 요령·300초 제한은 NODE_TS의 Appium 절과 같습니다.\n' +
+    '`appium:settings[waitForIdleTimeout]` 0 등, 앱은 `OTM_VAR_APP_PACKAGE`로 activateApp)와 요령·300초 제한은 NODE_TS의 Appium 절과 같습니다.\n' +
     '- ZAP API(`/JSON/...`)를 부르면 OWASP ZAP이 설치된 컴패니언에서만 실행되고, 컴패니언이 ZAP을 먼저 띄워 `OTM_ZAP_PORT`와 ' +
     'API 키 `OTM_ZAP_API_KEY`를 넘겨줍니다. **호출마다 키를 헤더로 보내세요**: ' +
     '`requests.get(f"http://localhost:{os.environ.get(\'OTM_ZAP_PORT\', \'8090\')}/JSON/core/view/alerts/", params={"baseurl": TARGET}, ' +
