@@ -202,7 +202,7 @@ if (ACCOUNT_KEY) {
 // The guide's version, printed at the top of every answer, so a script can be traced to the rules
 // it was written under when comparing results across guide changes (issue 013).
 // 2026-11-17: page readiness rules (PAGE_READINESS) for browser scripts.
-const SCRIPT_GUIDE_VERSION = '2026-11-17';
+const SCRIPT_GUIDE_VERSION = '2026-12-09';
 
 // Page readiness: a script that acts before the page is really ready fails on timing, not on the
 // product, and passes or fails from run to run. Shared by every browser kind below.
@@ -579,42 +579,16 @@ const SCRIPT_GUIDES = {
     '샘플 success 값으로 판정합니다 — 반드시 판정 대상 요청에 **응답 어설션(Response Assertion)**이나 ' +
     '**기간 어설션(Duration Assertion)** 등을 넣어야 하나라도 실패 시 FAIL로 기록됩니다 (어설션이 없으면 ' +
     '요청이 뭘 반환하든 항상 PASS로 기록됨).\n\n' +
-    '.jmx는 JMeter GUI에서 저장한 XML 파일을 그대로 첨부하면 됩니다 — 순수 텍스트를 손으로 작성하기보다는, ' +
-    'JMeter 표준 테스트 플랜 XML 스키마(TestPlan → ThreadGroup → HTTPSamplerProxy → ResponseAssertion 등)를 ' +
-    '따라 생성하세요. **XML 선언 바로 다음 줄에 `<!-- Engine: JMeter -->` 주석을 남기세요.** 최소 예시 구조:\n' +
-    '```xml\n' +
-    '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<!-- Engine: JMeter -->\n' +
-    '<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3"><hashTree>\n' +
-    '  <TestPlan testname="Test Plan"><boolProp name="TestPlan.functional_mode">false</boolProp></TestPlan>\n' +
-    '  <hashTree>\n' +
-    '    <ThreadGroup testname="Thread Group">\n' +
-    '      <elementProp name="ThreadGroup.main_controller" elementType="LoopController">\n' +
-    '        <boolProp name="LoopController.continue_forever">false</boolProp>\n' +
-    '        <stringProp name="LoopController.loops">1</stringProp>\n' +
-    '      </elementProp>\n' +
-    '      <stringProp name="ThreadGroup.num_threads">1</stringProp>\n' +
-    '      <stringProp name="ThreadGroup.ramp_time">1</stringProp>\n' +
-    '    </ThreadGroup>\n' +
-    '    <hashTree>\n' +
-    '      <HTTPSamplerProxy testname="GET 요청">\n' +
-    '        <stringProp name="HTTPSampler.domain">example.com</stringProp>\n' +
-    '        <stringProp name="HTTPSampler.protocol">https</stringProp>\n' +
-    '        <stringProp name="HTTPSampler.path">/</stringProp>\n' +
-    '        <stringProp name="HTTPSampler.method">GET</stringProp>\n' +
-    '      </HTTPSamplerProxy>\n' +
-    '      <hashTree>\n' +
-    '        <ResponseAssertion testname="응답 코드 = 200">\n' +
-    '          <collectionProp name="Asserion.test_strings"><stringProp>200</stringProp></collectionProp>\n' +
-    '          <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>\n' +
-    '          <intProp name="Assertion.test_type">8</intProp>\n' +
-    '        </ResponseAssertion>\n' +
-    '        <hashTree/>\n' +
-    '      </hashTree>\n' +
-    '    </hashTree>\n' +
-    '  </hashTree>\n' +
-    '</hashTree></jmeterTestPlan>\n' +
-    '```\n' +
+    '.jmx는 손으로 처음부터 쓰지 말고 **아래 골격을 그대로 복사해 값만 바꾸세요.** 이 골격은 JMeter 5.6.3에서 불러와 실행되는 것을 확인했습니다. **XML 선언 바로 다음 줄에 `<!-- Engine: JMeter -->` 주석을 남기세요.**\n\n' +
+    '**JMeter가 파일을 불러오기 위한 규칙** (어기면 요청을 하나도 보내지 못하고 \"guiclass attribute is not found\" 등으로 멈춥니다. OTM은 첨부할 때 검사해 400과 문제 목록으로 돌려줍니다):\n' +
+    '- 테스트 요소(TestPlan, ThreadGroup, HeaderManager, HTTPSamplerProxy, ResponseAssertion, JSONPathAssertion 등)마다 **`guiclass`와 `testclass` 속성**을 골격 그대로 붙이세요. stringProp·boolProp·intProp·elementProp·collectionProp 같은 속성 태그에는 필요 없습니다.\n' +
+    '- 요소마다 **바로 뒤에 자기 `<hashTree>`**가 와야 합니다. 자식이 없으면 `<hashTree/>`.\n' +
+    '- 값 안의 **`&`는 `&amp;`, `<`는 `&lt;`로** 이스케이프하세요(쿼리 문자열, JSON 본문 포함).\n' +
+    '- 샘플러마다 **`HTTPSampler.connect_timeout`(예: 5000)과 `HTTPSampler.response_timeout`(예: 15000)**을 지정하세요. 없으면 응답 없는 서버에서 실행 제한 시간(300초)을 다 채웁니다.\n' +
+    '- `ThreadGroup.on_sample_error`는 `continue`로 두어 한 요청이 실패해도 나머지 요청을 확인하게 하세요.\n\n' +
+    'ResponseAssertion의 `Assertion.test_type`: 2=포함(Contains), 1=일치(Matches, 정규식), 8=같음(Equals), 16=부분 문자열(Substring), 12=같지 않음(Not+Equals, 4+8). `Assertion.test_field`: `Assertion.response_code`, `Assertion.response_data`(본문), `Assertion.response_headers`. 기대값마다 collectionProp 안에 stringProp 하나(name 속성은 아무 숫자나 됩니다).\n\n' +
+    '```xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- Engine: JMeter -->\n<jmeterTestPlan version=\"1.2\" properties=\"5.0\" jmeter=\"5.6.3\">\n  <hashTree>\n    <TestPlan guiclass=\"TestPlanGui\" testclass=\"TestPlan\" testname=\"Test Plan\">\n      <elementProp name=\"TestPlan.user_defined_variables\" elementType=\"Arguments\" guiclass=\"ArgumentsPanel\" testclass=\"Arguments\">\n        <collectionProp name=\"Arguments.arguments\"/>\n      </elementProp>\n      <boolProp name=\"TestPlan.functional_mode\">false</boolProp>\n      <boolProp name=\"TestPlan.serialize_threadgroups\">false</boolProp>\n    </TestPlan>\n    <hashTree>\n      <ThreadGroup guiclass=\"ThreadGroupGui\" testclass=\"ThreadGroup\" testname=\"Thread Group\">\n        <stringProp name=\"ThreadGroup.on_sample_error\">continue</stringProp>\n        <elementProp name=\"ThreadGroup.main_controller\" elementType=\"LoopController\" guiclass=\"LoopControlPanel\" testclass=\"LoopController\">\n          <boolProp name=\"LoopController.continue_forever\">false</boolProp>\n          <stringProp name=\"LoopController.loops\">1</stringProp>\n        </elementProp>\n        <stringProp name=\"ThreadGroup.num_threads\">1</stringProp>\n        <stringProp name=\"ThreadGroup.ramp_time\">1</stringProp>\n        <boolProp name=\"ThreadGroup.same_user_on_next_iteration\">true</boolProp>\n      </ThreadGroup>\n      <hashTree>\n        <HeaderManager guiclass=\"HeaderPanel\" testclass=\"HeaderManager\" testname=\"HTTP Header Manager\">\n          <collectionProp name=\"HeaderManager.headers\">\n            <elementProp name=\"\" elementType=\"Header\">\n              <stringProp name=\"Header.name\">Content-Type</stringProp>\n              <stringProp name=\"Header.value\">application/json</stringProp>\n            </elementProp>\n          </collectionProp>\n        </HeaderManager>\n        <hashTree/>\n        <HTTPSamplerProxy guiclass=\"HttpTestSampleGui\" testclass=\"HTTPSamplerProxy\" testname=\"POST /api/login\">\n          <stringProp name=\"HTTPSampler.protocol\">${__P(BASE_PROTOCOL,http)}</stringProp>\n          <stringProp name=\"HTTPSampler.domain\">${__P(BASE_HOST)}</stringProp>\n          <stringProp name=\"HTTPSampler.port\">${__P(BASE_PORT,)}</stringProp>\n          <stringProp name=\"HTTPSampler.path\">/api/login?next=a&amp;lang=ko</stringProp>\n          <stringProp name=\"HTTPSampler.method\">POST</stringProp>\n          <stringProp name=\"HTTPSampler.contentEncoding\">UTF-8</stringProp>\n          <boolProp name=\"HTTPSampler.follow_redirects\">true</boolProp>\n          <boolProp name=\"HTTPSampler.use_keepalive\">true</boolProp>\n          <stringProp name=\"HTTPSampler.connect_timeout\">5000</stringProp>\n          <stringProp name=\"HTTPSampler.response_timeout\">15000</stringProp>\n          <boolProp name=\"HTTPSampler.postBodyRaw\">true</boolProp>\n          <elementProp name=\"HTTPsampler.Arguments\" elementType=\"Arguments\">\n            <collectionProp name=\"Arguments.arguments\">\n              <elementProp name=\"\" elementType=\"HTTPArgument\">\n                <boolProp name=\"HTTPArgument.always_encode\">false</boolProp>\n                <stringProp name=\"Argument.value\">{\"id\":\"${__P(USER_ID)}\",\"password\":\"${__P(USER_PASSWORD)}\"}</stringProp>\n                <stringProp name=\"Argument.metadata\">=</stringProp>\n              </elementProp>\n            </collectionProp>\n          </elementProp>\n        </HTTPSamplerProxy>\n        <hashTree>\n          <ResponseAssertion guiclass=\"AssertionGui\" testclass=\"ResponseAssertion\" testname=\"응답 코드 = 200\">\n            <collectionProp name=\"Asserion.test_strings\">\n              <stringProp name=\"49586\">200</stringProp>\n            </collectionProp>\n            <stringProp name=\"Assertion.custom_message\"></stringProp>\n            <stringProp name=\"Assertion.test_field\">Assertion.response_code</stringProp>\n            <boolProp name=\"Assertion.assume_success\">false</boolProp>\n            <intProp name=\"Assertion.test_type\">8</intProp>\n          </ResponseAssertion>\n          <hashTree/>\n          <JSONPathAssertion guiclass=\"JSONPathAssertionGui\" testclass=\"JSONPathAssertion\" testname=\"$.result = ok\">\n            <stringProp name=\"JSON_PATH\">$.result</stringProp>\n            <stringProp name=\"EXPECTED_VALUE\">ok</stringProp>\n            <boolProp name=\"JSONVALIDATION\">true</boolProp>\n            <boolProp name=\"EXPECT_NULL\">false</boolProp>\n            <boolProp name=\"INVERT\">false</boolProp>\n            <boolProp name=\"ISREGEX\">false</boolProp>\n          </JSONPathAssertion>\n          <hashTree/>\n        </hashTree>\n      </hashTree>\n    </hashTree>\n  </hashTree>\n</jmeterTestPlan>\n```\n' +
+    'GET 요청은 `HTTPSampler.postBodyRaw`와 본문 Arguments를 빼고 `HTTPsampler.Arguments`를 빈 collectionProp로 두면 됩니다. 요청을 더 넣으려면 HTTPSamplerProxy와 그 뒤 hashTree(어설션 포함) 묶음을 같은 ThreadGroup의 hashTree 안에 이어 붙이세요.\n\n' +
     '대상 호스트·계정·토큰은 값 대신 `${__P(BASE_HOST)}`, `${__P(ADMIN_PASSWORD)}`처럼 속성으로 참조하세요 — ' +
     '실행하는 쪽이 변수를 JMeter 속성으로 넘겨줍니다. 기본값이 있는 `${__P(KEY,기본값)}`은 값이 없어도 실행됩니다.\n\n' +
     '실행 결과에는 결과 요약(results-summary.json: 전체·라벨별 샘플 수, 실패 수, 응답시간 avg/p95/max, 실패 응답코드), ' +
