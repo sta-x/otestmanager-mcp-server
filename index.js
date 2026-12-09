@@ -385,7 +385,7 @@ const SCRIPT_GUIDES = {
     PAGE_READINESS +
     'Playwright에서는 `locator.waitFor({ state, timeout })`과 `page.waitForURL(url, { timeout })`을 쓰고, 정상/오류 중 먼저 오는 것은 ' +
     '`locator.or()`로 기다린 뒤 분기하세요. 이동만 확인할 때도 `waitUntil: \'networkidle\'` 대신 그 화면의 준비 신호를 기다립니다.\n\n' +
-    '### Appium (모바일 앱, webdriverio)\n' +
+    '### Appium (모바일 앱, webdriverio) — Android (UiAutomator2)\n' +
     'Appium을 설치한 OTM Companion이 실행합니다: `import ... from \'webdriverio\'`가 있는 스크립트면 컴패니언이 Appium ' +
     '서버(UiAutomator2 드라이버 포함)를 먼저 띄우고, 주소는 OTM_APPIUM_HOST/OTM_APPIUM_PORT 환경변수로 줍니다. ' +
     'Android 기기나 에뮬레이터는 그 PC에 adb로 연결되어(adb devices에 보여야) 있어야 합니다. ' +
@@ -470,6 +470,60 @@ const SCRIPT_GUIDES = {
     '} catch (err) {\n' +
     "  await driver.saveScreenshot('failure.png');\n" +
     "  console.error('FAIL:', err.message); // 기대값과 실제로 본 것을 함께 출력\n" +
+    '  process.exitCode = 1;\n' +
+    '} finally {\n' +
+    '  await driver.deleteSession();\n' +
+    '}\n' +
+    '```\n\n' +
+    '### Appium — iOS (XCUITest, iPhone·iPad)\n' +
+    'iOS는 **Xcode가 있는 Mac의 OTM Companion**(0.1.14 이상)만 실행합니다 — Mac에서 Appium을 설치하면 XCUITest 드라이버가 함께 ' +
+    '들어오고, list_companions의 capabilities에서 APPIUM_IOS가 available인 PC가 그런 Mac입니다(Windows·Linux 컴패니언은 iOS 스크립트를 거절합니다). ' +
+    '기기는 그 Mac에 케이블로 연결·신뢰되고 개발자 모드가 켜져 있어야 합니다. WebDriverAgent 서명(팀 ID, 무료 계정이면 본인 번들 ID)은 ' +
+    '그 Mac의 컴패니언 설정(`otm-companion ios signing`)이 모든 세션에 넣으므로 **스크립트에 xcodeOrgId·xcodeSigningId·updatedWDABundleId를 쓰지 마세요**. ' +
+    '세션을 만들지 못하면(서명, 신뢰, 개발자 모드, 기기 잠김 등) 컴패니언이 실행 로그에 원인별 안내를 붙입니다. Android와 다른 점:\n' +
+    '- `platformName: \'iOS\'`, `\'appium:automationName\': \'XCUITest\'`, `\'appium:udid\': process.env.OTM_VAR_APPIUM_UDID_<역할>!` ' +
+    '(값은 그 Mac의 `otm-companion ios`나 Xcode → Devices에 보이는 UDID, 예: 00008020-0015088C0AF2002E).\n' +
+    '- **앱은 번들 ID 변수로 엽니다**: `const BUNDLE = process.env.OTM_VAR_APP_BUNDLE_ID!` 후 capabilities에 `\'appium:bundleId\': BUNDLE` ' +
+    '(깨끗한 시작이 필요하면 `mobile: terminateApp`/`mobile: activateApp`에 `{ bundleId: BUNDLE }`) — 번들 ID를 추측하지 마세요. ' +
+    '기기의 Safari를 테스트하려면 bundleId 대신 `browserName: \'Safari\'`를 쓰고 driver.url()로 이동합니다.\n' +
+    '- UiAutomator2 전용 capabilities(`uiautomator2ServerInstallTimeout`, `adbExecTimeout`, `settings[waitForIdleTimeout]` 등)와 ' +
+    '`android=new UiSelector()`·`id=<패키지>:id/...` 셀렉터, `pressKeyCode`는 쓰지 마세요. `\'wdio:enforceWebDriverClassic\': true`와 ' +
+    '`\'appium:noReset\': true`는 그대로 둡니다.\n' +
+    '- 셀렉터는 accessibility id(`driver.$(\'~검색\')`), `-ios predicate string:label CONTAINS "검색"`, ' +
+    '`-ios class chain:**/XCUIElementTypeSearchField` 순으로 쓰고 xpath 전체 탐색은 피하세요(매우 느림). 글자는 `addValue`로 넣고, ' +
+    '키보드의 return은 `addValue(\'\\n\')`로 보냅니다.\n' +
+    '- 기기에서 처음 실행할 때 WebDriverAgent를 빌드·설치하느라 세션 생성에 1~3분 걸립니다(300초 제한에 포함되니 ' +
+    '`connectionRetryTimeout`을 넉넉히). 이후 실행은 수 초입니다.\n' +
+    '```ts\n' +
+    '// Engine: Appium (iOS)\n' +
+    'import { remote } from \'webdriverio\';\n\n' +
+    'const BUNDLE = process.env.OTM_VAR_APP_BUNDLE_ID!;\n' +
+    'const KEYWORD = \'운동화\';\n' +
+    'const driver = await remote({\n' +
+    '  hostname: process.env.OTM_APPIUM_HOST || \'localhost\',\n' +
+    '  port: Number(process.env.OTM_APPIUM_PORT || 4723),\n' +
+    '  connectionRetryTimeout: 240_000, // 첫 실행의 WebDriverAgent 빌드\n' +
+    '  capabilities: {\n' +
+    '    platformName: \'iOS\',\n' +
+    '    \'appium:automationName\': \'XCUITest\',\n' +
+    '    \'appium:udid\': process.env.OTM_VAR_APPIUM_UDID_MEMBER!, // 컴패니언 → 테스트 변수 (iOS 기기 UDID)\n' +
+    '    \'appium:bundleId\': BUNDLE, // Safari면 bundleId 대신 browserName: \'Safari\'\n' +
+    '    \'appium:noReset\': true,\n' +
+    '    \'wdio:enforceWebDriverClassic\': true,\n' +
+    '  },\n' +
+    '});\n\n' +
+    'try {\n' +
+    '  const search = await driver.$(\'~검색\');\n' +
+    '  await search.waitForDisplayed({ timeout: 60_000 });\n' +
+    '  await search.click();\n' +
+    '  const field = await driver.$(\'-ios class chain:**/XCUIElementTypeSearchField\');\n' +
+    '  await field.addValue(KEYWORD + \'\\n\'); // return으로 제출\n' +
+    '  const result = await driver.$(`-ios predicate string:label CONTAINS "${KEYWORD}"`);\n' +
+    '  await result.waitForDisplayed({ timeout: 30_000 }).catch(() => { throw new Error(`기대: \'${KEYWORD}\' 검색 결과 / 실제: 30초 안에 안 보임`); });\n' +
+    '  console.log(\'PASS: 검색 결과가 표시됩니다.\');\n' +
+    '} catch (err) {\n' +
+    '  await driver.saveScreenshot(\'failure.png\');\n' +
+    '  console.error(\'FAIL:\', err.message);\n' +
     '  process.exitCode = 1;\n' +
     '} finally {\n' +
     '  await driver.deleteSession();\n' +
@@ -610,7 +664,7 @@ const SCRIPT_GUIDES = {
     '- 작업 폴더에 쓴 파일은 자동으로 아티팩트가 됩니다: 실패 시 `driver.save_screenshot("failure.png")`.\n' +
     '- `from appium import webdriver`를 쓰면 Appium이 설치된 컴패니언에서만 실행되고, 컴패니언이 Appium 서버를 먼저 띄워 ' +
     '`OTM_APPIUM_HOST`/`OTM_APPIUM_PORT`로 알려줍니다. capabilities(udid는 `OTM_VAR_APPIUM_UDID_<역할>`, noReset, ' +
-    '`appium:settings[waitForIdleTimeout]` 0 등, 앱은 `OTM_VAR_APP_PACKAGE`로 activateApp)와 요령·300초 제한은 NODE_TS의 Appium 절과 같습니다.\n' +
+    '`appium:settings[waitForIdleTimeout]` 0 등, 앱은 `OTM_VAR_APP_PACKAGE`로 activateApp)와 요령·300초 제한은 NODE_TS의 Appium 절과 같습니다(iOS는 그 아래 iOS 절 — Mac 컴패니언만 실행).\n' +
     '- ZAP API(`/JSON/...`)를 부르면 OWASP ZAP이 설치된 컴패니언에서만 실행되고, 컴패니언이 ZAP을 먼저 띄워 `OTM_ZAP_PORT`와 ' +
     'API 키 `OTM_ZAP_API_KEY`를 넘겨줍니다. **호출마다 키를 헤더로 보내세요**: ' +
     '`requests.get(f"http://localhost:{os.environ.get(\'OTM_ZAP_PORT\', \'8090\')}/JSON/core/view/alerts/", params={"baseurl": TARGET}, ' +
