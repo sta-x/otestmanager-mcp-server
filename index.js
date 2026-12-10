@@ -202,7 +202,7 @@ if (ACCOUNT_KEY) {
 // The guide's version, printed at the top of every answer, so a script can be traced to the rules
 // it was written under when comparing results across guide changes (issue 013).
 // 2026-11-17: page readiness rules (PAGE_READINESS) for browser scripts.
-const SCRIPT_GUIDE_VERSION = '2026-12-09';
+const SCRIPT_GUIDE_VERSION = '2026-12-10';
 
 // Page readiness: a script that acts before the page is really ready fails on timing, not on the
 // product, and passes or fails from run to run. Shared by every browser kind below.
@@ -570,7 +570,62 @@ const SCRIPT_GUIDES = {
     '} else {\n' +
     "  console.log('PASS: High/Medium 위험도 알림이 없습니다.');\n" +
     '}\n' +
-    '```',
+    '```\n\n' +
+    '#### 로그인이 필요한 사이트·SPA: Playwright 브라우저를 ZAP 프록시로\n' +
+    'ZAP spider는 링크를 따라 요청만 보내므로 **localStorage·sessionStorage 토큰을 넣을 수 없고** JavaScript가 그리는 화면(SPA)의 ' +
+    '요청도 거의 만들지 못합니다. 토큰으로 로그인하는 사이트나 SPA는 spider 대신 **Playwright 브라우저를 ZAP 프록시(OTM_ZAP_PORT)로 ' +
+    '띄워 실제로 페이지를 방문**하게 하고, 그 트래픽을 ZAP이 수동 스캔하게 합니다. 규칙:\n' +
+    '- 브라우저 실행 옵션에 `` proxy: { server: `http://127.0.0.1:${process.env.OTM_ZAP_PORT || 8090}` } ``. ' +
+    '스크립트가 OTM_ZAP_PORT를 쓰므로 컴패니언이 ZAP을 먼저 띄웁니다(Playwright와 OWASP ZAP이 모두 있는 컴패니언이 실행).\n' +
+    '- HTTPS 사이트는 ZAP이 자기 인증서로 다시 서명하므로 컨텍스트에 **`ignoreHTTPSErrors: true`** 를 주세요(아니면 ZAP 루트 CA를 신뢰시켜야 함). ' +
+    '이것이 없으면 ZAP 로그에 `Failed while establishing secure connection, cause: (certificate_unknown)`이 남고 페이지가 하나도 기록되지 않습니다.\n' +
+    '- 토큰은 `context.addInitScript`로 페이지 스크립트보다 먼저 넣습니다(토큰 값은 테스트 값 환경변수에서 — 스크립트에 쓰지 마세요).\n' +
+    '- 페이지를 다 돈 뒤 브라우저를 닫고, `/JSON/pscan/view/recordsToScan/`이 0이 될 때까지 기다렸다가 alerts를 읽습니다. ' +
+    '방문한 요청이 하나도 없으면(`/JSON/core/view/urls/` 비어 있음) 결과를 판정하지 말고 실패로 끝내세요 — 프록시·인증서 문제입니다.\n' +
+    '```ts\n' +
+    '// Engine: OWASP ZAP (Playwright 브라우저를 ZAP 프록시로)\n' +
+    "import { chromium } from 'playwright';\n\n" +
+    'const ZAP_PORT = process.env.OTM_ZAP_PORT || 8090;\n' +
+    'const ZAP_BASE = `http://127.0.0.1:${ZAP_PORT}`;\n' +
+    "const ZAP_HEADERS = { 'X-ZAP-API-Key': process.env.OTM_ZAP_API_KEY ?? '' };\n" +
+    "const BASE_URL = process.env.BASE_URL ?? 'https://example.com'; // 반드시 허가된 대상만\n" +
+    "const PAGES = ['/testing/some-page']; // 방문할 화면들\n\n" +
+    'async function zap(path: string) {\n' +
+    '  const res = await fetch(`${ZAP_BASE}${path}`, { headers: ZAP_HEADERS });\n' +
+    '  if (!res.ok) throw new Error(`ZAP API 오류: ${path} -> ${res.status}`);\n' +
+    '  return res.json();\n' +
+    '}\n\n' +
+    'const browser = await chromium.launch({ proxy: { server: ZAP_BASE } });\n' +
+    'const context = await browser.newContext({ ignoreHTTPSErrors: true }); // ZAP이 다시 서명한 인증서를 받아들임\n' +
+    "await context.addInitScript((token) => localStorage.setItem('token', token), process.env.TT_TOKEN ?? '');\n" +
+    'const page = await context.newPage();\n' +
+    'for (const p of PAGES) {\n' +
+    "  await page.goto(new URL(p, BASE_URL).href, { waitUntil: 'load', timeout: 30_000 });\n" +
+    '  // 페이지 준비 대기 규칙대로: 그 화면의 실제 콘텐츠가 보일 때까지(로그인 화면으로 튕기지 않았는지도 확인)\n' +
+    "  await page.locator('main').first().waitFor({ state: 'visible', timeout: 15_000 });\n" +
+    "  if (/login/i.test(page.url())) throw new Error(`로그인 화면으로 이동됨: ${page.url()} — 토큰을 확인하세요`);\n" +
+    '}\n' +
+    'await browser.close();\n\n' +
+    'while (Number((await zap(\'/JSON/pscan/view/recordsToScan/\')).recordsToScan) > 0) {\n' +
+    '  await new Promise((r) => setTimeout(r, 2000));\n' +
+    '}\n' +
+    "const origin = new URL(BASE_URL).origin;\n" +
+    'const { urls } = await zap(`/JSON/core/view/urls/?baseurl=${encodeURIComponent(origin)}`);\n' +
+    'if (!urls?.length) {\n' +
+    "  console.error('FAIL: ZAP에 기록된 요청이 없습니다 — 프록시나 인증서 설정을 확인하세요.');\n" +
+    '  process.exit(1);\n' +
+    '}\n' +
+    'const { alerts } = await zap(`/JSON/core/view/alerts/?baseurl=${encodeURIComponent(origin)}`);\n' +
+    "const risky = alerts.filter((a: any) => a.risk === 'High' || a.risk === 'Medium');\n" +
+    'for (const a of alerts) console.log(`- [${a.risk}] ${a.alert}: ${a.url}`);\n' +
+    'if (risky.length > 0) process.exitCode = 1;\n' +
+    '```\n\n' +
+    '#### 수동(passive) 스캔으로 판정할 수 있는 것과 없는 것\n' +
+    '- **판정 가능**: 응답만 보고 알 수 있는 것 — 보안 헤더(CSP, X-Frame-Options, HSTS, X-Content-Type-Options), 쿠키 플래그' +
+    '(Secure·HttpOnly·SameSite), 서버·버전·오류 메시지 같은 정보 노출, 혼합 콘텐츠, 캐시 설정.\n' +
+    '- **판정 불가**: 공격 입력을 보내야 알 수 있는 것 — 입력 거부, SQL/스크립트 인젝션 차단, 권한 우회, 무차별 대입 제한. ' +
+    '이런 기대 결과는 수동 스캔 알림이 없다고 통과시키지 마세요. **허가된 대상에 한해** 능동 스캔(ascan)을 쓰거나, ' +
+    'Playwright로 그 입력을 직접 넣어 거부·오류 메시지를 확인하는 스크립트로 판정하세요.',
 
   JMETER:
     '## JMETER (.jmx) — 부하테스트\n\n' +
