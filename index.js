@@ -202,7 +202,7 @@ if (ACCOUNT_KEY) {
 // The guide's version, printed at the top of every answer, so a script can be traced to the rules
 // it was written under when comparing results across guide changes (issue 013).
 // 2026-11-17: page readiness rules (PAGE_READINESS) for browser scripts.
-const SCRIPT_GUIDE_VERSION = '2026-12-10';
+const SCRIPT_GUIDE_VERSION = '2026-12-14';
 
 // Page readiness: a script that acts before the page is really ready fails on timing, not on the
 // product, and passes or fails from run to run. Shared by every browser kind below.
@@ -247,6 +247,11 @@ const SCRIPT_GUIDES = {
     '결과(Pass/Fail, 로그, 아티팩트)를 가져올 수 있습니다. NODE_TS는 모든 OTM Companion이 실행하고, ' +
     'JMeter·Postman·Appium·OWASP ZAP은 그 도구를 설치한 컴패니언만 실행합니다(list_companions의 capabilities로 ' +
     '확인; 없는 컴패니언에는 실행을 보내지 않습니다).\n\n' +
+    '**자동으로 확인할 수 없는 단계가 남는 케이스**(예: VoiceOver·TalkBack의 실제 낭독, 소리·진동, 인쇄물)는 확인할 수 있는 단계를 모두 ' +
+    '검증한 뒤 stdout에 한 줄 `OTM-MANUAL-CHECK: <사람이 확인할 내용>`을 출력하고 **종료 코드 0**으로 끝내세요. OTM은 그 회차 결과를 ' +
+    '통과가 아니라 **미실행**으로 남기고 코멘트에 "수동 확인 필요: <내용>"을 적어, 사람이 확인한 뒤 통과·실패로 정합니다. ' +
+    '자동 확인 단계가 실패하면 지금처럼 0이 아닌 코드로 실패시키세요(그때는 이 줄이 무시됩니다). 수동 확인이 필요하다고 종료 코드 1·2로 끝내지 마세요 — 실패로 기록됩니다. ' +
+    '데이터셋(데이터 주도) 케이스에는 쓰지 않습니다.\n\n' +
     '**브라우저 스크립트(Playwright·Selenium·데이터셋)는 동작 전에 페이지의 실제 준비 신호(예상 URL, 로딩 종료 + 정상 콘텐츠, 필요한 행·필드, 활성화된 버튼)를 ' +
     '제한 시간과 함께 기다려야 합니다** — 고정 sleep·networkidle 단독 금지. 자세한 규칙은 종류별 가이드의 "페이지 준비 대기".\n\n' +
     '**실패할 때는 기대값과 실제로 본 값을 둘 다 출력하세요** (예: `expected: "3단계" / observed: "3단계 (401kWh 이상)"`, ' +
