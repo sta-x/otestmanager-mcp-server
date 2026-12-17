@@ -123,7 +123,7 @@ curl -H "X-Api-Key: otm_u_xxx" https://<서버>/api/v1/projects/<ID 또는 코�
 | `create_requirement` | 새 요구사항 등록 — `category` 지정 시 요구사항 폴더 트리의 해당 하위 폴더에 정리됨(없으면 자동 생성). `docUrl`(선택)로 출처 문서 링크 기록 |
 | `update_requirement` | 기존 요구사항 내용·문서 링크(`docUrl`, null이면 지움) 수정 (ID는 유지, 내용이 바뀌면 이전 버전 이력 자동 보존) |
 | `list_folders` | 프로젝트의 폴더 트리(id/name/parentId 평평한 목록) — `kind`로 테스트 케이스(기본값) 또는 요구사항 트리 선택. `list_test_cases`/`list_requirements`의 `folderId`와 대조해 계층 구조 조립 |
-| `list_test_cases` | 프로젝트의 테스트 케이스 목록 / `q`(키워드), `priority`, `automationScriptKind`, `hasAutomation`으로 검색·필터링(`automationScriptKind` 필터는 스크립트가 있는 케이스만 맞음). 각 케이스는 `folderId`를 포함하고, 스크립트가 없으면 `automationScriptKind`는 null |
+| `list_test_cases` | 프로젝트의 테스트 케이스 목록 / `q`(키워드), `priority`, `automationScriptKind`, `hasAutomation`으로 검색·필터링, `includeScript: false`면 스크립트 본문을 빼고 `hasScript`만 반환(`automationScriptKind` 필터는 스크립트가 있는 케이스만 맞음). 각 케이스는 `folderId`를 포함하고, 스크립트가 없으면 `automationScriptKind`는 null |
 | `create_test_case` | 새 테스트 케이스를 이 프로젝트에 생성. `category`를 지정하면 이 프로젝트의 폴더 트리에서 그 이름의 하위 폴더에 담김(같은 이름 재사용 시 같은 폴더로 모임, 없으면 자동 생성) — 생략하면 최상위에 바로 담김. `requirementIds`를 지정하면 생성과 동시에 해당 요구사항(들)과 매칭됨(프로젝트 레벨). ID는 `<프로젝트코드>-TC-00001` 형식(5자리)으로 자동 채번 |
 | `get_test_case` | 테스트 케이스 하나의 전체 상세 조회 (첨부된 자동화 스크립트 원문, 속한 폴더 `folderId`, 덮어쓰기 방지용 `version`·`automationScriptVersion` 포함, 스크립트가 없으면 `automationScriptKind`는 null) |
 | `update_test_case` | 테스트 케이스의 제목/목적/사전조건/입력값/기대결과/우선순위/스텝 수정 (전달한 필드만 변경, 수정 전 내용은 버전 이력으로 보존). `folderId`(list_folders의 ID, `null`이면 최상위) 또는 `category`(최상위 폴더 이름, 없으면 생성; 둘 다 주면 `folderId` 우선)로 다른 폴더로 옮길 수도 있음 — 옮기기만 하면 버전은 그대로. `expectedVersion`(get_test_case의 `version`)을 주면 그 사이 바뀌었을 때 아무것도 쓰지 않고 409(`code: CONFLICT`, `currentVersion`·`currentScriptVersion`) |
@@ -164,7 +164,8 @@ curl -H "X-Api-Key: otm_u_xxx" https://<서버>/api/v1/projects/<ID 또는 코�
 | `list_bugs` | 결함 목록 조회 / `status`·`severity`·`priority`·`defectType`·`q`(키워드)로 검색·필터링 |
 | `get_bug` | 결함 하나의 전체 상세 조회 |
 | `update_bug` | 결함 수정(`defectType` 포함, null이면 미분류) 및 상태 전이(OPEN→IN_PROGRESS→FIXED→CLOSED), 연관된 실행 사이클(`roundId`)·세션 케이스(`cycleCaseId`) 재지정/해제(null) — 둘은 같은 세션의 것이어야 함(하나만 바꿔도 남은 쪽과 맞는지 확인). 수정 전 내용은 이전 버전 이력으로 자동 보존 |
-| `link_bug_to_result` | 이미 등록된 결함이 다른 세션/회차에서 다시 발견됐을 때, 원래 발견 위치는 그대로 두고 이번 실행도 함께 기록 (같은 조합은 한 번만) |
+| `link_bug_to_result` | 이미 등록된 결함이 다른 세션/회차에서 다시 발견됐을 때, 원래 발견 위치는 그대로 두고 이번 실행도 함께 기록 (같은 조합은 한 번만, 이미 있던 연결이면 `alreadyLinked: true`) |
+| `unlink_bug_from_result` | `link_bug_to_result`로 잘못 만든 연결 하나를 풀기 — 결함과 결과는 그대로. 결함이 처음 발견된 실행은 `update_bug`로 바꿈 |
 | `attach_bug_evidence` | 결함에 증거 파일을 base64로 직접 올려 첨부 (최대 10MB) — 실행 아티팩트가 아닌 작은 파일용 |
 | `attach_run_artifact_to_bug` | 자동화 실행의 아티팩트(스크린샷·영상 등)를 서버에서 바로 결함에 복사해 첨부 — 파일 내용을 주고받지 않음 |
 | `get_project_summary` | 테스트 케이스 수/요구사항 커버리지/세션 수/상태별 결함 수/유형별 결함 수(`defectTypeCounts`)를 한 번에 조회 |

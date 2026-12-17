@@ -34,15 +34,27 @@ if (!API_KEY) {
   process.exit(1);
 }
 
-async function request(url, options = {}) {
-  const res = await fetch(`${SERVER_URL}${url}`, {
+// Redirects are not left to fetch: it drops Authorization when one leads to another host, but not
+// X-Api-Key, and would hand the key to wherever the answer points. One is followed only on the same
+// host and only towards https (http://otm... answering 308 to https://otm...).
+async function request(url, options = {}, followed = false) {
+  const target = url.startsWith('http') ? url : `${SERVER_URL}${url}`;
+  const res = await fetch(target, {
     ...options,
+    redirect: 'manual',
     headers: {
       'Content-Type': 'application/json',
       'X-Api-Key': API_KEY,
       ...options.headers,
     },
   });
+  if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+    const from = new URL(target);
+    const to = new URL(res.headers.get('location'), target);
+    const keepsMethod = res.status === 307 || res.status === 308 || !options.method || options.method === 'GET';
+    if (!followed && keepsMethod && to.hostname === from.hostname && to.protocol === 'https:') return request(to.href, options, true);
+    throw new Error(`서버가 다른 주소(${to.origin})로 안내했습니다. API 키를 보내지 않았습니다 — 맞는 주소라면 OTM_SERVER_URL을 그 주소로 바꾸세요.`);
+  }
   const text = await res.text();
   let body = null;
   try {
@@ -144,7 +156,7 @@ const WRITE_TOOLS = new Set([
   'create_test_case', 'update_test_case', 'attach_automation_script', 'remove_automation_script',
   'create_session', 'add_case_to_session', 'update_case_requirements',
   'record_result', 'run_case_automation', 'cancel_automation_run',
-  'create_bug', 'update_bug', 'link_bug_to_result', 'attach_bug_evidence', 'attach_run_artifact_to_bug',
+  'create_bug', 'update_bug', 'link_bug_to_result', 'unlink_bug_from_result', 'attach_bug_evidence', 'attach_run_artifact_to_bug',
   'set_case_dataset', 'remove_case_dataset', 'review_iteration',
   'run_impact_analysis', 'retry_impact_analysis', 'resolve_impact_item',
   // not `decide`: a verdict changes nothing, and the server lets a read-only key ask for one.
@@ -906,7 +918,8 @@ server.registerTool(
       'automationFileName/automationScript/automationScriptKind(스크립트가 없으면 null)로 이미 자동화 스크립트가 첨부되어 ' +
       '있는지, 어떤 종류(NODE_TS/JMETER/POSTMAN/PYTHON)인지 확인할 수 있습니다. folderId로 list_folders가 ' +
       '반환하는 폴더 트리 어디에 속하는지 알 수 있습니다(null이면 폴더 없음). 필터를 하나도 넘기지 않으면 ' +
-      '전체 목록을 반환합니다.',
+      '전체 목록을 반환합니다. 스크립트 내용이 필요 없으면 includeScript를 false로 주세요 — automationScript 대신 ' +
+      'hasScript(true/false)가 오고 응답이 훨씬 작아집니다. 한 케이스의 스크립트는 get_test_case로 볼 수 있습니다.',
     inputSchema: {
       // .nullish() (not .optional()) - some models pass an explicit null for "no filter"
       // instead of omitting the key, which .optional() alone rejects as a validation error.
@@ -914,10 +927,11 @@ server.registerTool(
       priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).nullish(),
       automationScriptKind: z.enum(['NODE_TS', 'JMETER', 'POSTMAN', 'PYTHON']).nullish().describe('첨부된 자동화 스크립트 종류로 필터링'),
       hasAutomation: z.boolean().nullish().describe('true면 자동화 스크립트가 첨부된 케이스만, false면 없는 케이스만'),
+      includeScript: z.boolean().nullish().describe('false면 automationScript(스크립트 본문)를 빼고 hasScript만 반환. 기본은 포함'),
     },
   },
-  async ({ q, priority, automationScriptKind, hasAutomation } = {}) =>
-    textResult(await callApi(`/test-cases${qs({ q, priority, automationScriptKind, hasAutomation })}`))
+  async ({ q, priority, automationScriptKind, hasAutomation, includeScript } = {}) =>
+    textResult(await callApi(`/test-cases${qs({ q, priority, automationScriptKind, hasAutomation, includeScript })}`))
 );
 
 server.registerTool(
@@ -1423,7 +1437,8 @@ server.registerTool(
       '이미 등록된 결함이 다른 세션/회차의 테스트 실행에서도 재현(중복 발견)되었을 때, 원래 결함의 ' +
       '발견 위치(cycleCaseId/roundId)는 그대로 둔 채 이번에 발견된 세션/회차도 함께 기록합니다. 결함이 ' +
       '이미 있는데 완전히 새로운 결함(create_bug)을 또 만들 필요 없이, 같은 결함이 여러 실행에서 ' +
-      '반복 발견됐다는 사실만 남길 때 쓰세요. 같은 조합으로 두 번 호출해도 안전합니다(중복 기록 안 됨).',
+      '반복 발견됐다는 사실만 남길 때 쓰세요. 같은 조합으로 두 번 호출해도 안전합니다(중복 기록 안 됨 — 이미 ' +
+      '있던 연결이면 alreadyLinked: true). 잘못 연결했으면 unlink_bug_from_result로 푸세요.',
     inputSchema: {
       bugId: z.string().describe('list_bugs/create_bug로 조회한, 이미 등록된 결함 ID'),
       cycleCaseId: z.string().describe('이번에 다시 발견된 세션 케이스 ID (run_case_automation/get_automation_run_status 응답의 cycleCaseId)'),
@@ -1432,6 +1447,25 @@ server.registerTool(
   },
   async ({ bugId, cycleCaseId, roundId }) =>
     textResult(await callApi(`/bugs/${encodeURIComponent(bugId)}/occurrences`, { method: 'POST', body: JSON.stringify({ cycleCaseId, roundId }) }))
+);
+
+server.registerTool(
+  'unlink_bug_from_result',
+  {
+    title: '결함과 테스트 실행의 연결 풀기',
+    description:
+      'link_bug_to_result로 만든 연결 하나를 풉니다. 방금 다른 결함에 잘못 연결한 것을 되돌릴 때 쓰세요. 연결만 ' +
+      '사라지고 결함과 실행 결과는 그대로입니다. **이번 작업에서 직접 만든 연결만 푸세요** — link_bug_to_result가 ' +
+      'alreadyLinked: true로 답했던 연결은 사람이나 이전 작업이 남긴 것이니 사용자에게 먼저 물어보세요. 결함이 처음 ' +
+      '발견된 실행은 여기서 풀 수 없고 update_bug의 roundId·cycleCaseId로 바꿉니다.',
+    inputSchema: {
+      bugId: z.string().describe('잘못 연결한 결함 ID'),
+      cycleCaseId: z.string().describe('link_bug_to_result에 넘겼던 세션 케이스 ID'),
+      roundId: z.string().describe('link_bug_to_result에 넘겼던 실행 회차 ID'),
+    },
+  },
+  async ({ bugId, cycleCaseId, roundId }) =>
+    textResult(await callApi(`/bugs/${encodeURIComponent(bugId)}/occurrences${qs({ roundId, cycleCaseId })}`, { method: 'DELETE' }))
 );
 
 server.registerTool(
