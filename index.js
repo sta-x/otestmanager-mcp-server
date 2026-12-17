@@ -1050,7 +1050,7 @@ server.registerTool(
   'create_session',
   {
     title: '세션(실행 사이클) 생성',
-    description: '이 프로젝트에 새 세션을 만듭니다. 현재 프로젝트의 모든 테스트 케이스가 자동으로 포함되고, 기본 "실행" 회차가 함께 생성됩니다.',
+    description: '이 프로젝트에 새 세션을 만듭니다. 현재 프로젝트의 테스트 케이스가 자동으로 포함되고(최상위 "폐기 후보" 폴더의 케이스는 제외 — 필요하면 add_case_to_session으로 추가), 기본 "실행" 회차가 함께 생성됩니다.',
     inputSchema: {
       name: z.string().describe('세션 이름'),
     },

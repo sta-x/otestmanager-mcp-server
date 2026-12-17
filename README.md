@@ -132,7 +132,7 @@ curl -H "X-Api-Key: otm_u_xxx" https://<서버>/api/v1/projects/<ID 또는 코�
 | `remove_automation_script` | 테스트 케이스의 자동화 스크립트 제거 (마찬가지로 버전 이력에 보관) |
 | `list_automation_script_versions` | 자동화 스크립트 이전 버전 이력 조회 |
 | `list_sessions` | 세션(실행 사이클) 목록 |
-| `create_session` | 새 세션 생성 (프로젝트의 모든 테스트 케이스 자동 포함, 기본 "실행" 회차 생성) |
+| `create_session` | 새 세션 생성 (프로젝트의 테스트 케이스 자동 포함 — 최상위 "폐기 후보" 폴더의 케이스는 제외, 기본 "실행" 회차 생성) |
 | `list_session_cases` | 세션에 포함된 케이스 목록 |
 | `add_case_to_session` | 이미 존재하는 세션에 케이스 추가 (create_session은 호출 시점에 존재하던 케이스만 포함하므로, 나중에 만든 케이스는 이걸로 추가). 케이스 ID 또는 코드, 이미 들어 있으면 그대로 돌려줌(`alreadyInSession`) |
 | `get_case_requirements` | 세션 케이스가 현재 검증하는 요구사항 목록 조회 |
