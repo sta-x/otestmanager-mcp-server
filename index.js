@@ -655,7 +655,7 @@ const SCRIPT_GUIDES = {
     '**JMeter가 파일을 불러오기 위한 규칙** (어기면 요청을 하나도 보내지 못하고 \"guiclass attribute is not found\" 등으로 멈춥니다. OTM은 첨부할 때 검사해 400과 문제 목록으로 돌려줍니다):\n' +
     '- 테스트 요소(TestPlan, ThreadGroup, HeaderManager, HTTPSamplerProxy, ResponseAssertion, JSONPathAssertion 등)마다 **`guiclass`와 `testclass` 속성**을 골격 그대로 붙이세요. stringProp·boolProp·intProp·elementProp·collectionProp 같은 속성 태그에는 필요 없습니다.\n' +
     '- 요소마다 **바로 뒤에 자기 `<hashTree>`**가 와야 합니다. 자식이 없으면 `<hashTree/>`.\n' +
-    '- 값 안의 **`&`는 `&amp;`, `<`는 `&lt;`로** 이스케이프하세요(쿼리 문자열, JSON 본문 포함).\n' +
+    '- 값 안의 **`&`는 `&amp;`, `<`는 `&lt;`로** 이스케이프하세요(쿼리 문자열, JSON 본문 포함). 단, **`<![CDATA[ ... ]]>` 안에서는 이스케이프하지 말고 `&&`, `<`를 그대로** 쓰세요 — CDATA는 풀리지 않아 `&amp;&amp;`가 그대로 스크립트에 들어가 문법 오류가 됩니다. 첨부 응답에 `warnings`가 있으면 확인해 고쳐서 다시 첨부하세요.\n' +
     '- 샘플러마다 **`HTTPSampler.connect_timeout`(예: 5000)과 `HTTPSampler.response_timeout`(예: 15000)**을 지정하세요. 없으면 응답 없는 서버에서 실행 제한 시간(300초)을 다 채웁니다.\n' +
     '- `ThreadGroup.on_sample_error`는 `continue`로 두어 한 요청이 실패해도 나머지 요청을 확인하게 하세요.\n\n' +
     'ResponseAssertion의 `Assertion.test_type`: 2=포함(Contains), 1=일치(Matches, 정규식), 8=같음(Equals), 16=부분 문자열(Substring), 12=같지 않음(Not+Equals, 4+8). `Assertion.test_field`: `Assertion.response_code`, `Assertion.response_data`(본문), `Assertion.response_headers`. 기대값마다 collectionProp 안에 stringProp 하나(name 속성은 아무 숫자나 됩니다).\n\n' +
